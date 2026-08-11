@@ -1,0 +1,23 @@
+{
+  "name": "kiosk-system",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "concurrently -n server,kiosk,kitchen,admin -c blue,green,yellow,cyan \"npm run dev:server\" \"npm run dev:kiosk\" \"npm run dev:kitchen\" \"npm run dev:admin\"",
+    "dev:server": "cd server && npm run dev",
+    "dev:kiosk": "cd client-kiosk && npm run dev",
+    "dev:kitchen": "cd client-kitchen && npm run dev",
+    "dev:admin": "cd client-admin && npm run dev",
+    "install:all": "cd server && npm install && cd ../client-kiosk && npm install && cd ../client-kitchen && npm install && cd ../client-admin && npm install",
+    "build:deploy": "node scripts/build-deploy.js",
+    "start:server": "cd server && npm start"
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.2"
+  },
+  "dependencies": {
+    "i18next": "^26.3.6",
+    "i18next-browser-languagedetector": "^8.2.1",
+    "react-i18next": "^17.0.11"
+  }
+}

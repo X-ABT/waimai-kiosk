@@ -1,0 +1,21 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "commonjs",
+    "lib": ["ES2022"],
+    "outDir": "./dist",
+    "rootDir": "..",
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "resolveJsonModule": true,
+    "declaration": false,
+    "paths": {
+      "@shared/*": ["../shared/*"]
+    }
+  },
+  // 仅编译后端实际使用的 shared/types.ts；shared/i18n.ts 为前端国际化（含 i18next），后端不使用
+  "include": ["src/**/*", "../shared/types.ts"],
+  "exclude": ["node_modules", "dist"]
+}

@@ -1,0 +1,19 @@
+# Render Blueprint 一键部署配置
+# 使用方式：在 Render 控制台选择 "Blueprint" 并连接本仓库即可自动创建服务
+# 服务详情：
+#   - 后端 + 三端前端整合为单个 Web Service
+#   - 公网域名 /kiosk（点餐） /kitchen（厨房看板） /admin（后台管理） /（首页导航）
+services:
+  - type: web
+    name: waimai-kiosk-system
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: node scripts/build-deploy.js
+    startCommand: npm run start:server
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: SERVER_PORT
+        value: "3000"

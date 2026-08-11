@@ -1,0 +1,48 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+build/
+# 生产构建产物（scripts/build-deploy.js 输出到 server/dist，此处忽略 server/public 防误提交）
+server/public/
+
+# Environment
+.env
+.env.local
+.env.*.local
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Database
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+
+# Logs
+*.log
+npm-debug.log*
+
+# TypeScript
+*.tsbuildinfo
+
+# vite 启动生成的临时配置文件
+*.timestamp-*.mjs
+
+# CodeBuddy 项目数据（非临时缓存，勿提交）
+.codebuddy/
+
+# playwright-cli 调试产物
+.playwright-cli/
+playwright-cli.json
+
