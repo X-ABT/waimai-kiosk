@@ -114,7 +114,7 @@ const landingHtml = `<!DOCTYPE html>
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>自助点餐系统</title>
+  <title>自助点餐系统 · Self-Service Ordering System</title>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
     body {
@@ -165,9 +165,12 @@ const landingHtml = `<!DOCTYPE html>
     }
     .icon { font-size: 44px; }
     .name { font-size: 17px; font-weight: 600; }
-    .desc { font-size: 13px; color: #6B7280; line-height: 1.5; min-height: 38px; }
+    .desc { font-size: 13px; color: #6B7280; line-height: 1.5; min-height: 56px; }
+    .en { color: #6B7280; -webkit-text-fill-color: #6B7280; font-size: 12px; font-weight: 400; letter-spacing: 0; }
+    .en-inline { margin-left: 8px; }
+    .en-line { display: block; margin-top: 2px; }
     .btn {
-      margin-top: 8px;
+      margin-top: auto;
       padding: 8px 28px;
       border-radius: 999px;
       background: linear-gradient(135deg, #FF6B35, #FF8C42);
@@ -176,6 +179,7 @@ const landingHtml = `<!DOCTYPE html>
       font-weight: 500;
       box-shadow: 0 4px 12px rgba(255, 107, 53, 0.3);
     }
+    .btn .en { color: rgba(255, 255, 255, 0.92); -webkit-text-fill-color: rgba(255, 255, 255, 0.92); font-size: 12px; margin-left: 6px; }
     .footer { margin-top: 40px; font-size: 12px; color: #9CA3AF; }
     @media (max-width: 720px) {
       .cards { grid-template-columns: 1fr; gap: 14px; }
@@ -188,29 +192,29 @@ const landingHtml = `<!DOCTYPE html>
 <body>
   <div class="wrap">
     <div class="logo">🍔</div>
-    <h1>自助点餐系统</h1>
-    <p class="sub">请选择要进入的端 · 一台设备一个入口</p>
+    <h1>自助点餐系统<span class="en en-inline">Self-Service Ordering System</span></h1>
+    <p class="sub">请选择要进入的端 · 一台设备一个入口<br><span class="en en-line">Please select a terminal · One device, one entry</span></p>
     <div class="cards">
       <a class="card" href="/kiosk">
         <div class="icon">📱</div>
-        <div class="name">点餐终端</div>
-        <div class="desc">平板 / 手机自助点餐，下单后实时推送厨房</div>
-        <div class="btn">进入点餐</div>
+        <div class="name">点餐终端<span class="en en-line">Ordering Terminal</span></div>
+        <div class="desc">平板 / 手机自助点餐，下单后实时推送厨房<span class="en en-line">Self-service ordering on tablet &amp; phone; orders pushed to kitchen in real time</span></div>
+        <div class="btn">进入点餐<span class="en">Order Now</span></div>
       </a>
       <a class="card" href="/kitchen">
         <div class="icon">👨‍🍳</div>
-        <div class="name">厨房看板</div>
-        <div class="desc">实时接收新订单，标记制作进度</div>
-        <div class="btn">进入厨房</div>
+        <div class="name">厨房看板<span class="en en-line">Kitchen Display</span></div>
+        <div class="desc">实时接收新订单，标记制作进度<span class="en en-line">Receive new orders in real time &amp; track preparation progress</span></div>
+        <div class="btn">进入厨房<span class="en">Enter Kitchen</span></div>
       </a>
       <a class="card" href="/admin">
         <div class="icon">⚙️</div>
-        <div class="name">后台管理</div>
-        <div class="desc">管理菜品分类、商品、订单与系统设置</div>
-        <div class="btn">进入后台</div>
+        <div class="name">后台管理<span class="en en-line">Admin Console</span></div>
+        <div class="desc">管理菜品分类、商品、订单与系统设置<span class="en en-line">Manage categories, items, orders &amp; system settings</span></div>
+        <div class="btn">进入后台<span class="en">Enter Admin</span></div>
       </a>
     </div>
-    <div class="footer">© 自助点餐系统 · Render Cloud</div>
+    <div class="footer">© 自助点餐系统 · Self-Service Ordering System · Render Cloud</div>
   </div>
 </body>
 </html>
