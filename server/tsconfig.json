@@ -15,7 +15,7 @@
       "@shared/*": ["../shared/*"]
     }
   },
-  // 仅编译后端实际使用的 shared/types.ts；shared/i18n.ts 为前端国际化（含 i18next），后端不使用
+  // 仅编译后端实际使用的 shared/types.ts（前端国际化已下沉到各 client/src/i18n）
   "include": ["src/**/*", "../shared/types.ts"],
   "exclude": ["node_modules", "dist"]
 }
