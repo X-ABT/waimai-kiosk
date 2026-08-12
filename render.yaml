@@ -4,7 +4,7 @@
 #   - 后端 + 三端前端整合为单个 Web Service
 #   - 公网域名 /kiosk（点餐） /kitchen（厨房看板） /admin（后台管理） /（首页导航）
 #   - PostgreSQL 数据库独立服务（free 档）：数据持久化，Web Service 重启/休眠数据不丢失
-#     Render 会自动把数据库连接串注入 Web Service 的环境变量 DATABASE_URL
+#     DATABASE_URL 需在 Web Service → Environment 手动配置（见下方 envVars 注释）
 databases:
   - name: waimai-kiosk-db
     plan: free
@@ -25,9 +25,10 @@ services:
         value: "22"
       - key: SERVER_PORT
         value: "3000"
-      # 关键：显式从同 Blueprint 的 PostgreSQL 数据库注入内部连接串。
-      # 注意：Render 不会自动把数据库连接串注入服务，必须声明 fromDatabase
-      - key: DATABASE_URL
-        fromDatabase:
-          name: waimai-kiosk-db
-          property: connectionString
+      # DATABASE_URL 不在 Blueprint 中声明（勿用 fromDatabase）：
+      # fromDatabase 注入的是内部连接串（.internal），仅同区域可用；
+      # Web Service 在 singapore、数据库在 oregon（免费档数据库仅 Oregon），
+      # 跨区内部连接串无法路由，会导致部署时进程退出。
+      # 已在 Render 控制台 → Web Service → Environment 手动配置
+      # 数据库 Connect 页签的“外部连接串”（含 ?sslmode=require）。
+      # 代码 pool.ts 会在存在 DATABASE_URL 时自动启用 SSL，可正常连接。
