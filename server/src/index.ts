@@ -92,11 +92,31 @@ app.use((err: Error, _req: express.Request, res: express.Response, _next: expres
   res.status(500).json(response);
 });
 
+/**
+ * 数据库初始化（建表 + 种子数据）带重试。
+ * 免费版托管 PostgreSQL 冷启动/休眠唤醒最长约 60 秒，期间连接会被拒绝，
+ * 直接退出会导致部署失败。最多尝试 maxAttempts 次、每次间隔 5 秒。
+ */
+async function initDatabaseWithRetry(maxAttempts = 10): Promise<void> {
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      await initDb(db);
+      await seedDb(db);
+      return;
+    } catch (err) {
+      console.error(
+        `[DB] 第 ${attempt}/${maxAttempts} 次连接失败: ${err instanceof Error ? err.message : err}`
+      );
+      if (attempt === maxAttempts) throw err;
+      await new Promise((resolve) => setTimeout(resolve, 5000));
+    }
+  }
+}
+
 async function main(): Promise<void> {
   try {
-    // 数据库初始化：建表 + 种子数据（异步）
-    await initDb(db);
-    await seedDb(db);
+    // 数据库初始化：建表 + 种子数据（异步，带重试，容忍数据库冷启动）
+    await initDatabaseWithRetry();
   } catch (err) {
     console.error('\n[DB] 数据库初始化失败:', err instanceof Error ? err.message : err);
     console.error('[DB] 请确认 PostgreSQL 已启动：');

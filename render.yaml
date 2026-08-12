@@ -25,4 +25,9 @@ services:
         value: "22"
       - key: SERVER_PORT
         value: "3000"
-      # Render 会自动为关联的 PostgreSQL 数据库注入 DATABASE_URL，无需手动填写
+      # 关键：显式从同 Blueprint 的 PostgreSQL 数据库注入内部连接串。
+      # 注意：Render 不会自动把数据库连接串注入服务，必须声明 fromDatabase
+      - key: DATABASE_URL
+        fromDatabase:
+          name: waimai-kiosk-db
+          property: connectionString

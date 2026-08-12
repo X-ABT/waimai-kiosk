@@ -76,8 +76,11 @@ function createDb(query: QueryFn): Db {
 const pool = new Pool({
   connectionString: config.databaseUrl,
   max: 10,
-  connectionTimeoutMillis: 10000,
+  connectionTimeoutMillis: 30000,
   idleTimeoutMillis: 30000,
+  // 云端（存在 DATABASE_URL）启用 SSL：兼容 Render 外部连接串（强制 TLS）与跨区连接
+  // 本地 docker-compose 的 postgres 未开 SSL，保持默认关闭
+  ...(process.env.DATABASE_URL ? { ssl: { rejectUnauthorized: false } } : {}),
 });
 
 pool.on('error', (err) => {
