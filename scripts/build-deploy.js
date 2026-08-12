@@ -6,7 +6,7 @@
  *  2. 依次安装并构建三个前端（vite build，输出各自 dist）
  *  3. 拷贝前端产物到 server/dist/public/{kiosk,kitchen,admin}
  *  4. 生成首页导航页 server/dist/public/index.html
- *  5. 确保 server/dist/data 目录存在（SQLite 数据库目录，双保险）
+ *  5. 无本地数据库目录（PostgreSQL 由 DATABASE_URL 连接，云端由 Render 托管）
  *
  * 任一步失败立即终止并返回非零退出码（Render 构建失败即部署失败自动回滚）。
  * 用法：node scripts/build-deploy.js   （等价 npm run build:deploy）
@@ -222,9 +222,7 @@ const landingHtml = `<!DOCTYPE html>
 fs.writeFileSync(path.join(publicDir, 'index.html'), landingHtml);
 console.log('[OK] 首页导航页 -> server/dist/server/public/index.html');
 
-// 5. 确保数据库目录存在（init.ts 生产路径为 server/dist/data/kiosk.db，此处双保险）
-const dataDir = path.join(ROOT, 'server', 'dist', 'data');
-fs.mkdirSync(dataDir, { recursive: true });
+// 5. 数据库使用 PostgreSQL（DATABASE_URL 连接），无需本地数据库文件目录。
 
 console.log(`\n========================================`);
 console.log(`  [DONE] 生产构建完成，可执行启动：npm run start:server`);

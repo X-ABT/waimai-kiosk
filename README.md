@@ -1,18 +1,33 @@
 # 自助点餐系统
 
-多端协同的外卖/自助点餐解决方案，包含顾客点餐终端、厨房出餐看板和后端管理。
+多端协同的外卖/自助点餐解决方案，包含顾客点餐终端、厨房出餐看板和后端管理。数据库使用 **PostgreSQL**（本地 Docker 一键启动，云端 Render 托管，数据持久化）。
 
 ## 项目结构
 
 ```
-├── server/          # Express + SQLite + Socket.IO 后端
+├── server/          # Express + PostgreSQL + Socket.IO 后端
 ├── client-admin/    # 后台管理端（React + Ant Design）
 ├── client-kiosk/    # 顾客点餐终端（React + Tailwind CSS）
 ├── client-kitchen/  # 厨房出餐看板（React + Tailwind CSS）
 └── shared/          # 共享 TypeScript 类型定义
 ```
 
+## 技术栈
+
+- **后端**: Express.js + PostgreSQL + Socket.IO
+- **管理端**: React + TypeScript + Ant Design + Vite
+- **点餐端**: React + TypeScript + Tailwind CSS + Vite
+- **厨房端**: React + TypeScript + Tailwind CSS + Vite
+
 ## 快速开始
+
+### 0. 启动本地数据库（PostgreSQL）
+
+> 本地开发数据库通过 Docker 一键启动。已安装 Docker Desktop 请直接执行：
+> ```bash
+> docker compose up -d db
+> ```
+> 没有 Docker？可安装 [PostgreSQL](https://www.postgresql.org/download/windows/)，然后创建用户 `kiosk` / 密码 `kiosk123` / 数据库 `kiosk`，或将 `.env` 中的 `DATABASE_URL` 改成你的实际连接串。
 
 ### 1. 安装依赖
 
@@ -30,7 +45,7 @@ cd ../client-kitchen && npm install
 cd server
 npm run dev
 ```
-服务默认运行在 http://localhost:3000
+服务默认运行在 http://localhost:3000（首次启动会自动建表并填充种子数据）。
 
 **启动前端（3 个终端）：**
 ```bash
@@ -72,16 +87,18 @@ netsh advfirewall firewall add rule name="外卖点餐系统" dir=in action=allo
 
 路由器默认动态分配 IP，电脑重启或重连 WiFi 后局域网 IP 可能变化，导致平板上收藏的地址失效。如需长期固定，可在"控制面板 → 网络和共享中心 → 更改适配器设置"中为当前网卡设置静态 IP（与路由器同网段、避开 DHCP 地址池），或在路由器后台为该电脑绑定静态 DHCP。
 
-## 技术栈
-
-- **后端**: Express.js + better-sqlite3 + Socket.IO
-- **管理端**: React + TypeScript + Ant Design + Vite
-- **点餐端**: React + TypeScript + Tailwind CSS + Vite
-- **厨房端**: React + TypeScript + Tailwind CSS + Vite
-
 ## 环境变量
 
-参见 `.env` 文件，支持配置端口、数据库路径、CORS 和速率限制。
+参见 `.env` 文件（模板见 `.env.example`），支持配置端口、数据库连接串、CORS 和速率限制。
+
+| 变量 | 说明 |
+| --- | --- |
+| `DATABASE_URL` | PostgreSQL 连接串。本地默认 `postgres://kiosk:kiosk123@localhost:5432/kiosk`（对应 docker-compose）；云端由 Render 自动注入，无需配置 |
+| `SERVER_PORT` | 服务端口，默认 3000 |
+| `CORS_ORIGINS` | 允许的来源（逗号分隔），默认本机三端端口 |
+| `RATE_LIMIT_MAX` / `RATE_LIMIT_WINDOW_MS` | 全局限流配置 |
+
+> 代码不写死数据库地址，通过 `DATABASE_URL` 切换本地/云端连接，本地与生产使用同一套代码。
 
 ---
 
@@ -96,7 +113,7 @@ netsh advfirewall firewall add rule name="外卖点餐系统" dir=in action=allo
 | 厨房看板 | `https://你的域名.onrender.com/kitchen` |
 | 后台管理 | `https://你的域名.onrender.com/admin` |
 
-> 部署形态为**单 Web Service 整合**：一个后端服务同时托管三端页面与 API，无需独立前端服务。
+> 部署形态为**单 Web Service + 托管 PostgreSQL**：一个后端服务同时托管三端页面与 API；数据库是 Render 独立托管的 PostgreSQL，Web Service 重启/休眠数据不丢失。
 
 ### 第一步：上传代码到 GitHub
 
@@ -107,7 +124,7 @@ netsh advfirewall firewall add rule name="外卖点餐系统" dir=in action=allo
 
 ```bash
 git add .
-git commit -m "init: 自助点餐系统（支持 Render 部署）"
+git commit -m "init: 自助点餐系统（PostgreSQL + Render 部署）"
 git branch -M main
 git remote add origin https://github.com/你的用户名/waimai-kiosk.git
 git push -u origin main
@@ -122,28 +139,25 @@ git push -u origin main
 3. 等待自动创建。首次构建约 3-5 分钟，完成后会自动生成 `https://xxx.onrender.com` 域名
 4. 浏览器打开该域名即可看到三端入口首页
 
-> 项目内置 `render.yaml` 已配置好：Node 22、免费计划、构建命令 `node scripts/build-deploy.js`、启动命令 `npm run start:server`、健康检查 `/api/health`。
+> 项目内置 `render.yaml` 已配置好：Node 22、免费计划、构建命令 `node scripts/build-deploy.js`、启动命令 `npm run start:server`、健康检查 `/api/health`，并包含一个 **免费 PostgreSQL 数据库服务**。部署后 Render 自动把数据库连接串注入环境变量 `DATABASE_URL`，无需手动配置。
 
 ### 手动创建服务（可选，与 Blueprint 二选一）
 
-若不想用 Blueprint，可手动创建 Web Service：
-- **Source**：选择 GitHub 仓库
-- **Runtime**：Node
-- **Build Command**：`node scripts/build-deploy.js`
-- **Start Command**：`npm run start:server`
-- **Instance Type**：Free
-- 环境变量添加 `NODE_VERSION=22`
+若不想用 Blueprint，可手动创建 Web Service + 数据库：
+- **Web Service**：Source 选择 GitHub 仓库；Runtime **Node**；Build Command `node scripts/build-deploy.js`；Start Command `npm run start:server`；Instance Type **Free**；环境变量添加 `NODE_VERSION=22`
+- **PostgreSQL**：New + → PostgreSQL → Free 实例；创建后进入 Web Service 的 **Environment** 页面，添加环境变量 `DATABASE_URL`，值填 PostgreSQL 的 **Internal Database URL**
 
 ### 免费层注意事项
 
-- **休眠唤醒**：免费实例 15 分钟无访问会休眠，再次访问需等待数秒唤醒，页面会自动重连（Socket.IO 已配置自动重连）
-- **数据丢失**：免费实例磁盘是临时的，重新部署或休眠重建后，订单/菜品配置会恢复为初始数据（种子数据自动重建）。如需持久化，后续可接入 Render 免费 PostgreSQL
+- **数据持久化（已解决）**：系统使用 Render 托管 PostgreSQL，数据存储在独立数据库中。Web Service 重启、重新部署、休眠重建后，订单/菜品配置**不会丢失**
+- **休眠唤醒**：免费 Web 实例 15 分钟无访问会休眠，再次访问需等待数秒唤醒，页面会自动重连（Socket.IO 已配置自动重连）；数据库服务不随 Web 实例休眠，数据始终保留
 - **WebSocket**：Socket.IO 已配置心跳（25s），低于 Render 代理空闲超时（55s），实时链路稳定
 - **本地开发不受影响**：`npm run dev` 四端开发方式保持不变，`npm run build:deploy` 仅用于生产构建
 
 ### 本地构建验证（可选）
 
 ```bash
+docker compose up -d db          # 本地 PostgreSQL
 npm run build:deploy   # 构建 server + 三端前端，产物整合到 server/dist
 npm run start:server   # 以生产模式启动，访问 http://localhost:3000
 ```

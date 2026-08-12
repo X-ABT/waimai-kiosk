@@ -4,7 +4,8 @@ import fs from 'fs';
 import http from 'http';
 import path from 'path';
 import rateLimit from 'express-rate-limit';
-import { getDb, initDb } from './db/init';
+import { db } from './db/pool';
+import { initDb } from './db/init';
 import { seedDb } from './db/seed';
 import { createCategoryRoutes } from './routes/categories';
 import { createProductRoutes } from './routes/products';
@@ -43,23 +44,25 @@ app.use(rateLimit({
 const publicDir = path.join(__dirname, '..', 'public');
 app.use(express.static(publicDir));
 
-// 数据库初始化
-const db = getDb();
-initDb(db);
-seedDb(db);
-
 // WebSocket
 initSocket(server);
 
-// 路由
-app.use('/api/categories', createCategoryRoutes(db));
-app.use('/api/products', createProductRoutes(db));
-app.use('/api/orders', createOrderRoutes(db));
-app.use('/api/admin', createAdminRoutes(db));
+// 路由（在数据库初始化完成后挂载）
+function registerRoutes(): void {
+  app.use('/api/categories', createCategoryRoutes(db));
+  app.use('/api/products', createProductRoutes(db));
+  app.use('/api/orders', createOrderRoutes(db));
+  app.use('/api/admin', createAdminRoutes(db));
+}
 
-// 健康检查
-app.get('/api/health', (_req, res) => {
-  res.json({ status: 'ok', timestamp: new Date().toISOString() });
+// 健康检查（含数据库探活，Render 以此判断服务是否就绪）
+app.get('/api/health', async (_req, res) => {
+  try {
+    await db.ping();
+    res.json({ status: 'ok', db: 'up', timestamp: new Date().toISOString() });
+  } catch {
+    res.status(503).json({ status: 'error', db: 'down', timestamp: new Date().toISOString() });
+  }
 });
 
 // 三端前端页面托管（生产环境：仅当对应构建产物存在时挂载，本地 npm run dev 不受影响）
@@ -89,12 +92,30 @@ app.use((err: Error, _req: express.Request, res: express.Response, _next: expres
   res.status(500).json(response);
 });
 
-server.listen(config.port, '0.0.0.0', () => {
-  console.log(`\n========================================`);
-  console.log(`  自助点餐系统后端服务已启动`);
-  console.log(`  HTTP 服务: http://localhost:${config.port}`);
-  console.log(`  WebSocket: ws://localhost:${config.port}`);
-  console.log(`  CORS 来源: 全部 http/https 来源（含公网域名、localhost、私网 IP）`);
-  console.log(`  限流: ${config.rateLimit.max} 请求 / ${config.rateLimit.windowMs / 1000}s`);
-  console.log(`========================================\n`);
-});
+async function main(): Promise<void> {
+  try {
+    // 数据库初始化：建表 + 种子数据（异步）
+    await initDb(db);
+    await seedDb(db);
+  } catch (err) {
+    console.error('\n[DB] 数据库初始化失败:', err instanceof Error ? err.message : err);
+    console.error('[DB] 请确认 PostgreSQL 已启动：');
+    console.error('[DB]   本地:  docker compose up -d db   (或按 README 配置 DATABASE_URL)');
+    console.error('[DB]   云端:  确认 Render 已注入 DATABASE_URL 环境变量');
+    process.exit(1);
+  }
+
+  registerRoutes();
+
+  server.listen(config.port, '0.0.0.0', () => {
+    console.log(`\n========================================`);
+    console.log(`  自助点餐系统后端服务已启动`);
+    console.log(`  HTTP 服务: http://localhost:${config.port}`);
+    console.log(`  WebSocket: ws://localhost:${config.port}`);
+    console.log(`  CORS 来源: 全部 http/https 来源（含公网域名、localhost、私网 IP）`);
+    console.log(`  限流: ${config.rateLimit.max} 请求 / ${config.rateLimit.windowMs / 1000}s`);
+    console.log(`========================================\n`);
+  });
+}
+
+main();

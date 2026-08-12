@@ -3,6 +3,14 @@
 # 服务详情：
 #   - 后端 + 三端前端整合为单个 Web Service
 #   - 公网域名 /kiosk（点餐） /kitchen（厨房看板） /admin（后台管理） /（首页导航）
+#   - PostgreSQL 数据库独立服务（free 档）：数据持久化，Web Service 重启/休眠数据不丢失
+#     Render 会自动把数据库连接串注入 Web Service 的环境变量 DATABASE_URL
+databases:
+  - name: waimai-kiosk-db
+    plan: free
+    databaseName: kiosk
+    user: kiosk
+
 services:
   - type: web
     name: waimai-kiosk-system
@@ -17,3 +25,4 @@ services:
         value: "22"
       - key: SERVER_PORT
         value: "3000"
+      # Render 会自动为关联的 PostgreSQL 数据库注入 DATABASE_URL，无需手动填写

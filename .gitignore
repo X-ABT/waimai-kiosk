@@ -29,6 +29,12 @@ Thumbs.db
 *.sqlite
 *.sqlite3
 
+# 本地嵌入式 PostgreSQL 验证目录（临时，勿提交）
+.pg-verify/
+
+# 进程 PID 文件
+*.pid
+
 # Logs
 *.log
 npm-debug.log*

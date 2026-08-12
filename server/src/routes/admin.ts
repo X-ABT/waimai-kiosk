@@ -1,31 +1,39 @@
-import { Router, Request, Response } from 'express';
-import Database from 'better-sqlite3';
+import { Router, Request, Response, NextFunction } from 'express';
+import type { Db } from '../db/pool';
 import { ApiResponse } from '../../../shared/types';
 import { parseProduct } from '../utils/db';
 import { broadcastOrderUpdate } from '../socket/orderSocket';
 import { OrderStatus } from '../../../shared/types';
 
-export function createAdminRoutes(db: Database.Database): Router {
+/** 包装异步 handler, 让异常自动进入全局错误处理中间件 */
+const wrap = (fn: (req: Request, res: Response) => Promise<void>) =>
+  (req: Request, res: Response, next: NextFunction) => {
+    fn(req, res).catch(next);
+  };
+
+export function createAdminRoutes(db: Db): Router {
   const router = Router();
 
   // ============ 分类管理 ============
 
   // 获取所有分类（含商品数量）
-  router.get('/categories', (_req: Request, res: Response) => {
-    const categories = db.prepare(`
+  router.get('/categories', wrap(async (_req: Request, res: Response) => {
+    const categories = await db.all<Record<string, unknown>>(`
       SELECT c.*, COUNT(p.id) as product_count
       FROM categories c
       LEFT JOIN products p ON c.id = p.category_id
       GROUP BY c.id
       ORDER BY c.sort_order ASC
-    `).all();
+    `);
+    // pg 的 COUNT 返回 string, 统一转 number 保持 API 形状
+    const data = categories.map(c => ({ ...c, product_count: Number(c.product_count) }));
 
-    const response: ApiResponse = { success: true, data: categories };
+    const response: ApiResponse = { success: true, data };
     res.json(response);
-  });
+  }));
 
   // 新增分类
-  router.post('/categories', (req: Request, res: Response) => {
+  router.post('/categories', wrap(async (req: Request, res: Response) => {
     const { name, sort_order = 0 } = req.body;
 
     if (!name || !name.trim()) {
@@ -34,20 +42,24 @@ export function createAdminRoutes(db: Database.Database): Router {
       return;
     }
 
-    const result = db.prepare(
-      'INSERT INTO categories (name, sort_order) VALUES (?, ?)'
-    ).run(name.trim(), sort_order);
+    const result = await db.run(
+      'INSERT INTO categories (name, sort_order) VALUES ($1, $2)',
+      [name.trim(), sort_order]
+    );
 
     const response: ApiResponse = { success: true, data: { id: result.lastInsertRowid } };
     res.status(201).json(response);
-  });
+  }));
 
   // 编辑分类
-  router.put('/categories/:id', (req: Request, res: Response) => {
+  router.put('/categories/:id', wrap(async (req: Request, res: Response) => {
     const { id } = req.params;
     const { name, sort_order } = req.body;
 
-    const existing = db.prepare('SELECT * FROM categories WHERE id = ?').get(id);
+    const existing = await db.get<Record<string, unknown>>(
+      'SELECT * FROM categories WHERE id = $1',
+      [id]
+    );
     if (!existing) {
       const response: ApiResponse = { success: false, message: '分类不存在' };
       res.status(404).json(response);
@@ -55,37 +67,40 @@ export function createAdminRoutes(db: Database.Database): Router {
     }
 
     if (name !== undefined) {
-      db.prepare('UPDATE categories SET name = ? WHERE id = ?').run(name, id);
+      await db.run('UPDATE categories SET name = $1 WHERE id = $2', [name, id]);
     }
     if (sort_order !== undefined) {
-      db.prepare('UPDATE categories SET sort_order = ? WHERE id = ?').run(sort_order, id);
+      await db.run('UPDATE categories SET sort_order = $1 WHERE id = $2', [sort_order, id]);
     }
 
     const response: ApiResponse = { success: true };
     res.json(response);
-  });
+  }));
 
   // 删除分类
-  router.delete('/categories/:id', (req: Request, res: Response) => {
+  router.delete('/categories/:id', wrap(async (req: Request, res: Response) => {
     const { id } = req.params;
 
-    const existing = db.prepare('SELECT * FROM categories WHERE id = ?').get(id);
+    const existing = await db.get<Record<string, unknown>>(
+      'SELECT * FROM categories WHERE id = $1',
+      [id]
+    );
     if (!existing) {
       const response: ApiResponse = { success: false, message: '分类不存在' };
       res.status(404).json(response);
       return;
     }
 
-    db.prepare('DELETE FROM categories WHERE id = ?').run(id);
+    await db.run('DELETE FROM categories WHERE id = $1', [id]);
 
     const response: ApiResponse = { success: true };
     res.json(response);
-  });
+  }));
 
   // ============ 商品管理 ============
 
   // 获取商品列表
-  router.get('/products', (req: Request, res: Response) => {
+  router.get('/products', wrap(async (req: Request, res: Response) => {
     const { keyword, category_id } = req.query;
 
     let sql = `
@@ -97,26 +112,25 @@ export function createAdminRoutes(db: Database.Database): Router {
     const params: (string | number)[] = [];
 
     if (keyword) {
-      sql += ' AND p.name LIKE ?';
       params.push(`%${keyword}%`);
+      sql += ` AND p.name LIKE $${params.length}`;
     }
     if (category_id) {
-      sql += ' AND p.category_id = ?';
       params.push(Number(category_id));
+      sql += ` AND p.category_id = $${params.length}`;
     }
 
     sql += ' ORDER BY p.sort_order ASC';
 
-    const products = db.prepare(sql).all(...params) as Record<string, unknown>[];
-
+    const products = await db.all<Record<string, unknown>>(sql, params);
     const result = products.map(parseProduct);
 
     const response: ApiResponse = { success: true, data: result };
     res.json(response);
-  });
+  }));
 
   // 新增商品
-  router.post('/products', (req: Request, res: Response) => {
+  router.post('/products', wrap(async (req: Request, res: Response) => {
     const { category_id, name, price, image_url, specs, sort_order = 0 } = req.body;
 
     if (!name || !name.trim()) {
@@ -132,20 +146,24 @@ export function createAdminRoutes(db: Database.Database): Router {
 
     const specsJson = specs ? JSON.stringify(specs) : null;
 
-    const result = db.prepare(
-      'INSERT INTO products (category_id, name, price, image_url, specs, is_available, sort_order) VALUES (?, ?, ?, ?, ?, 1, ?)'
-    ).run(category_id || null, name.trim(), price, image_url || null, specsJson, sort_order);
+    const result = await db.run(
+      'INSERT INTO products (category_id, name, price, image_url, specs, is_available, sort_order) VALUES ($1, $2, $3, $4, $5, 1, $6)',
+      [category_id || null, name.trim(), price, image_url || null, specsJson, sort_order]
+    );
 
     const response: ApiResponse = { success: true, data: { id: result.lastInsertRowid } };
     res.status(201).json(response);
-  });
+  }));
 
   // 编辑商品
-  router.put('/products/:id', (req: Request, res: Response) => {
+  router.put('/products/:id', wrap(async (req: Request, res: Response) => {
     const { id } = req.params;
     const { category_id, name, price, image_url, specs, is_available, sort_order } = req.body;
 
-    const existing = db.prepare('SELECT * FROM products WHERE id = ?').get(id);
+    const existing = await db.get<Record<string, unknown>>(
+      'SELECT * FROM products WHERE id = $1',
+      [id]
+    );
     if (!existing) {
       const response: ApiResponse = { success: false, message: '商品不存在' };
       res.status(404).json(response);
@@ -155,70 +173,78 @@ export function createAdminRoutes(db: Database.Database): Router {
     const updates: string[] = [];
     const params: (string | number | null)[] = [];
 
-    if (category_id !== undefined) { updates.push('category_id = ?'); params.push(category_id); }
-    if (name !== undefined) { updates.push('name = ?'); params.push(name.trim()); }
-    if (price !== undefined) { updates.push('price = ?'); params.push(price); }
-    if (image_url !== undefined) { updates.push('image_url = ?'); params.push(image_url); }
-    if (specs !== undefined) { updates.push('specs = ?'); params.push(JSON.stringify(specs)); }
-    if (is_available !== undefined) { updates.push('is_available = ?'); params.push(is_available ? 1 : 0); }
-    if (sort_order !== undefined) { updates.push('sort_order = ?'); params.push(sort_order); }
+    if (category_id !== undefined) { params.push(category_id); updates.push(`category_id = $${params.length}`); }
+    if (name !== undefined) { params.push(name.trim()); updates.push(`name = $${params.length}`); }
+    if (price !== undefined) { params.push(price); updates.push(`price = $${params.length}`); }
+    if (image_url !== undefined) { params.push(image_url); updates.push(`image_url = $${params.length}`); }
+    if (specs !== undefined) { params.push(JSON.stringify(specs)); updates.push(`specs = $${params.length}`); }
+    if (is_available !== undefined) { params.push(is_available ? 1 : 0); updates.push(`is_available = $${params.length}`); }
+    if (sort_order !== undefined) { params.push(sort_order); updates.push(`sort_order = $${params.length}`); }
 
     if (updates.length > 0) {
       params.push(id);
-      db.prepare(`UPDATE products SET ${updates.join(', ')} WHERE id = ?`).run(...params);
+      await db.run(`UPDATE products SET ${updates.join(', ')} WHERE id = $${params.length}`, params);
     }
 
     const response: ApiResponse = { success: true };
     res.json(response);
-  });
+  }));
 
   // 删除商品
-  router.delete('/products/:id', (req: Request, res: Response) => {
+  router.delete('/products/:id', wrap(async (req: Request, res: Response) => {
     const { id } = req.params;
 
-    const existing = db.prepare('SELECT * FROM products WHERE id = ?').get(id);
+    const existing = await db.get<Record<string, unknown>>(
+      'SELECT * FROM products WHERE id = $1',
+      [id]
+    );
     if (!existing) {
       const response: ApiResponse = { success: false, message: '商品不存在' };
       res.status(404).json(response);
       return;
     }
 
-    db.prepare('DELETE FROM products WHERE id = ?').run(id);
+    await db.run('DELETE FROM products WHERE id = $1', [id]);
 
     const response: ApiResponse = { success: true };
     res.json(response);
-  });
+  }));
 
   // ============ 订单管理 ============
 
   // 获取订单列表
-  router.get('/orders', (req: Request, res: Response) => {
+  router.get('/orders', wrap(async (req: Request, res: Response) => {
     const { status } = req.query;
     let orders: Record<string, unknown>[];
 
     if (status) {
       const statuses = (status as string).split(',');
-      const placeholders = statuses.map(() => '?').join(',');
-      orders = db.prepare(
-        `SELECT * FROM orders WHERE status IN (${placeholders}) ORDER BY created_at DESC`
-      ).all(...statuses) as Record<string, unknown>[];
+      const placeholders = statuses.map((_, i) => `$${i + 1}`).join(',');
+      orders = await db.all<Record<string, unknown>>(
+        `SELECT * FROM orders WHERE status IN (${placeholders}) ORDER BY created_at DESC`,
+        statuses
+      );
     } else {
-      orders = db.prepare(
+      orders = await db.all<Record<string, unknown>>(
         'SELECT * FROM orders ORDER BY created_at DESC LIMIT 100'
-      ).all() as Record<string, unknown>[];
+      );
     }
 
-    const result = orders.map(order => {
-      const items = db.prepare('SELECT * FROM order_items WHERE order_id = ?').all(order.id);
-      return { ...order, items };
-    });
+    const result = [];
+    for (const order of orders) {
+      const items = await db.all<Record<string, unknown>>(
+        'SELECT * FROM order_items WHERE order_id = $1',
+        [order.id]
+      );
+      result.push({ ...order, items });
+    }
 
     const response: ApiResponse = { success: true, data: result };
     res.json(response);
-  });
+  }));
 
   // 更新订单状态
-  router.put('/orders/:id/status', (req: Request, res: Response) => {
+  router.put('/orders/:id/status', wrap(async (req: Request, res: Response) => {
     const { id } = req.params;
     const { status } = req.body;
 
@@ -228,7 +254,10 @@ export function createAdminRoutes(db: Database.Database): Router {
       return;
     }
 
-    const order = db.prepare('SELECT * FROM orders WHERE id = ?').get(id) as Record<string, unknown> | undefined;
+    const order = await db.get<Record<string, unknown>>(
+      'SELECT * FROM orders WHERE id = $1',
+      [id]
+    );
     if (!order) {
       const response: ApiResponse = { success: false, message: '订单不存在' };
       res.status(404).json(response);
@@ -236,28 +265,28 @@ export function createAdminRoutes(db: Database.Database): Router {
     }
 
     if (status === OrderStatus.DONE) {
-      db.prepare('UPDATE orders SET status = ?, completed_at = CURRENT_TIMESTAMP WHERE id = ?').run(status, id);
+      await db.run('UPDATE orders SET status = $1, completed_at = CURRENT_TIMESTAMP WHERE id = $2', [status, id]);
     } else {
-      db.prepare('UPDATE orders SET status = ? WHERE id = ?').run(status, id);
+      await db.run('UPDATE orders SET status = $1 WHERE id = $2', [status, id]);
     }
 
     broadcastOrderUpdate(Number(id), status);
 
     const response: ApiResponse = { success: true, data: { id: Number(id), status } };
     res.json(response);
-  });
+  }));
 
   // ============ 系统设置 ============
 
   // 获取所有设置
-  router.get('/settings', (_req: Request, res: Response) => {
-    const settings = db.prepare('SELECT * FROM settings').all();
+  router.get('/settings', wrap(async (_req: Request, res: Response) => {
+    const settings = await db.all<Record<string, unknown>>('SELECT * FROM settings');
     const response: ApiResponse = { success: true, data: settings };
     res.json(response);
-  });
+  }));
 
   // 更新单个设置
-  router.put('/settings/:key', (req: Request, res: Response) => {
+  router.put('/settings/:key', wrap(async (req: Request, res: Response) => {
     const { key } = req.params;
     const { value } = req.body;
 
@@ -267,18 +296,24 @@ export function createAdminRoutes(db: Database.Database): Router {
       return;
     }
 
-    const existing = db.prepare('SELECT * FROM settings WHERE key = ?').get(key);
+    const existing = await db.get<Record<string, unknown>>(
+      'SELECT * FROM settings WHERE key = $1',
+      [key]
+    );
     if (!existing) {
       const response: ApiResponse = { success: false, message: '设置项不存在' };
       res.status(404).json(response);
       return;
     }
 
-    db.prepare('UPDATE settings SET value = ?, updated_at = CURRENT_TIMESTAMP WHERE key = ?').run(String(value), key);
+    await db.run(
+      'UPDATE settings SET value = $1, updated_at = CURRENT_TIMESTAMP WHERE key = $2',
+      [String(value), key]
+    );
 
     const response: ApiResponse = { success: true };
     res.json(response);
-  });
+  }));
 
   return router;
 }

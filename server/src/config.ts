@@ -1,9 +1,12 @@
-import path from 'path';
-
 export const config = {
   // Render 等云平台会注入 PORT 环境变量，本地开发用 SERVER_PORT 或默认 3000
   port: parseInt(process.env.PORT || process.env.SERVER_PORT || '3000', 10),
-  dbPath: process.env.DB_PATH || path.join(__dirname, '..', 'data', 'kiosk.db'),
+  // PostgreSQL 连接串：本地默认连 docker-compose 起的容器；Render 自动注入 DATABASE_URL 覆盖
+  databaseUrl:
+    process.env.DATABASE_URL ||
+    'postgres://kiosk:kiosk123@localhost:5432/kiosk',
+  // 兼容旧环境变量（SQLite 时代），已不再使用，仅保留避免误配
+  dbPath: process.env.DB_PATH || '',
   corsOrigins: (process.env.CORS_ORIGINS || 'http://localhost:5173,http://localhost:5174,http://localhost:5175').split(','),
   rateLimit: {
     max: parseInt(process.env.RATE_LIMIT_MAX || '100', 10),
